@@ -22,6 +22,7 @@ rm -f "$OUT/space/private.local.sh"
 mkdir -p "$OUT/space-libs"
 for n in bridge.js behaviour-gltf.js x3d_web.js x3d_web_bg.wasm nodes.json; do curl -fsS "$HUB/lib/$n" -o "$OUT/space-libs/$n"; done
 (cd "$EXT" && zip -qr "$OUT/space/x3d_blender_io.zip" . -x '*__pycache__*')
+cp "$OUT/space/Dockerfile" "$OUT/Dockerfile"   # the Hub builds a Docker Space from a Dockerfile at the repo root
 mv "$OUT/README.md" "$OUT/README-project.md"
 cp "$OUT/space/README.md" "$OUT/README.md"
 # the project .gitignore would drop vendor/ (the Director expanders) from the Space repo: the Space gets its own
