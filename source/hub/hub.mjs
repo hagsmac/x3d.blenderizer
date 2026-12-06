@@ -165,7 +165,7 @@ function rustCensus(x3d) {
 // ---------- USD lane (M3) ----------
 const NV = process.env.BLENDERIZER_NVIDIA_REPO || join(WORK, 'nvidia-phase1', 'x3d.nVidia');
 const MUJOCO_PY = process.env.BLENDERIZER_MUJOCO_PY || join(homedir(), 'Projects', 'x3d', 'x3d_mcp', '.venv', 'bin', 'python');   // mujoco 3.17 lives in x3d_mcp's venv
-const USDCFG = { cacheDir: CACHE, nvidiaRepo: NV, python: process.env.BLENDERIZER_USD_PY || join(WORK, 'nvidia-phase1', '.venv', 'bin', 'python'), pxr: process.env.BLENDERIZER_PXR || '/Applications/Blender.app/Contents/Resources/5.3/python/lib/python3.13/site-packages', loom: join(WORK, 'loom-learnings-scivis') };
+const USDCFG = { cacheDir: CACHE, nvidiaRepo: NV, python: process.env.BLENDERIZER_USD_PY || join(WORK, 'nvidia-phase1', '.venv', 'bin', 'python'), pxr: process.env.BLENDERIZER_PXR || '/Applications/Blender.app/Contents/Resources/5.3/python/lib/python3.13/site-packages', loom: process.env.BLENDERIZER_LOOM || join(WORK, 'loom-learnings-scivis') };
 const BLENDER = process.env.BLENDERIZER_BLENDER || '/Applications/Blender.app/Contents/MacOS/Blender';
 const usdaBySha = new Map();
 /** The prim tree of a .usda, from its text: def/over/class lines and braces. Plus counts of what makes USD USD. */

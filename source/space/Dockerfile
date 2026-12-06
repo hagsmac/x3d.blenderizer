@@ -32,6 +32,12 @@ RUN "$BPY" -m ensurepip && "$BPY" -m pip install --no-cache-dir lxml "mujoco==${
 
 RUN git clone "$NVIDIA_REPO" /opt/x3d.nVidia && git -C /opt/x3d.nVidia checkout "$NVIDIA_REF"
 
+# x3d.nVidia sits on x3d.loom's USD lane (formats/usd/x3dusd.py): only that folder, at the commit the witnesses ran against
+ARG LOOM_REPO=https://github.com/hagsmac/x3d.loom.git
+ARG LOOM_REF=51b62da008d674f238d2cad159984d715415fd92
+RUN git init -q /opt/loom && cd /opt/loom && git remote add origin "$LOOM_REPO" && git sparse-checkout set formats/usd \
+    && git fetch -q --depth 1 --filter=blob:none origin "$LOOM_REF" && git checkout -q FETCH_HEAD && test -f formats/usd/x3dusd.py
+
 # Hugging Face runs the container as uid 1000, which is the image's "node" user
 USER node
 ENV HOME=/home/node
@@ -40,7 +46,7 @@ COPY --chown=node:node . .
 RUN /opt/blender/blender -b --command extension install-file -r user_default --enable space/x3d_blender_io.zip
 
 ENV BLENDERIZER_HTTP_PORT=7860 BLENDERIZER_HOST=0.0.0.0 BLENDERIZER_PUBLIC=1 \
-    BLENDERIZER_LIBS=/home/node/app/space-libs BLENDERIZER_NVIDIA_REPO=/opt/x3d.nVidia \
+    BLENDERIZER_LIBS=/home/node/app/space-libs BLENDERIZER_NVIDIA_REPO=/opt/x3d.nVidia BLENDERIZER_LOOM=/opt/loom \
     BLENDERIZER_BLENDER=/opt/blender/blender BLENDERIZER_USD_PY=${BPY} BLENDERIZER_MUJOCO_PY=${BPY} \
     BLENDERIZER_PXR=/opt/blender/${BLENDER_SERIES}/python/lib/python3.13/site-packages
 EXPOSE 7860
