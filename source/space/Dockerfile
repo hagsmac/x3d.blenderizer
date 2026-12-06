@@ -15,8 +15,17 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
       libxkbcommon0 libxkbcommon-x11-0 libsm6 libice6 libwayland-client0 libwayland-cursor0 libwayland-egl1 libdbus-1-3 \
     && rm -rf /var/lib/apt/lists/*
 
-RUN curl -fsSL "https://download.blender.org/release/Blender${BLENDER_SERIES}/blender-${BLENDER_VERSION}-linux-x64.tar.xz" \
-      | tar -xJ -C /opt && mv "/opt/blender-${BLENDER_VERSION}-linux-x64" /opt/blender
+# download.blender.org answers 403 to some automated clients (found 2026-12-06 from this Mac, and on the Hub's builder):
+# fall back to a mirror, and check the tarball against the release's published SHA-256 either way
+RUN set -e; f=blender-${BLENDER_VERSION}-linux-x64.tar.xz; \
+    for base in https://download.blender.org/release https://mirrors.ocf.berkeley.edu/blender/release; do \
+      curl -fsSL "$base/Blender${BLENDER_SERIES}/$f" -o /tmp/blender.tar.xz && \
+      curl -fsSL "$base/Blender${BLENDER_SERIES}/blender-${BLENDER_VERSION}.sha256" -o /tmp/blender.sha256 && break; \
+      echo "download from $base failed, trying the next"; \
+    done; \
+    want=$(grep "$f" /tmp/blender.sha256 | cut -d' ' -f1); have=$(sha256sum /tmp/blender.tar.xz | cut -d' ' -f1); \
+    echo "sha256 want=$want have=$have"; test -n "$want" && test "$want" = "$have"; \
+    tar -xJf /tmp/blender.tar.xz -C /opt && mv "/opt/blender-${BLENDER_VERSION}-linux-x64" /opt/blender && rm /tmp/blender.tar.xz
 
 ENV BPY=/opt/blender/${BLENDER_SERIES}/python/bin/python3.13
 RUN "$BPY" -m ensurepip && "$BPY" -m pip install --no-cache-dir lxml "mujoco==${MUJOCO_VERSION}"
