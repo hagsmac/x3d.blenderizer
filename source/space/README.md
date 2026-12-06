@@ -41,6 +41,7 @@ Owner setup (Space secrets, Settings → Variables and secrets):
 |---|---|
 | `NVIDIA_API_KEY` | turns the agent and the muse live (or put a whole `config.local.json` in `BLENDERIZER_CONFIG`, caps included) |
 | `HF_TOKEN` (write) | lets the Space keep the data above in the private dataset, which it creates itself |
+| `BLENDERIZER_OWNER_TOKEN` | any long random string: saving tours and replays, and reacting to ledger ideas (keep / built / drop), is owner-only; open the Space once as `<space-url>/#owner=<that string>` to unlock it in your tab |
 
 Source: https://github.com/hagsmac/x3d.blenderizer (MIT). Built with x3d-blender-io (GPL-3.0-or-later, shipped here as
 an extension zip), x3d.nVidia, OpenUSD (pxr from Blender), MuJoCo (Apache-2.0), Blender (GPL). The project README is

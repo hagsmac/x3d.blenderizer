@@ -23,7 +23,9 @@ import { splatMesh } from './splats3.mjs';
 import { viewOnly, pngPixels, probePixels as probeOn, compare, grade, colourSwap } from './honesty.mjs';
 
 const $ = (id) => document.getElementById(id);
-const api = (req) => fetch('/api/cmd', { method: 'POST', body: JSON.stringify(req) }).then((r) => r.json()).then((r) => { if (!r.ok) throw Object.assign(new Error(r.error), r.unavailable ? { unavailable: true } : {}); return r; });
+// the owner opens the page once as <url>/#owner=<token> (a Space secret): the token stays in this tab's sessionStorage, leaves the URL, and rides along with every command
+const OWNER = (() => { const m = location.hash.match(/owner=([^&]+)/); if (m) { sessionStorage.setItem('bzOwner', decodeURIComponent(m[1])); history.replaceState(null, '', location.pathname + location.search); } return sessionStorage.getItem('bzOwner'); })();
+const api = (req) => fetch('/api/cmd', { method: 'POST', body: JSON.stringify(OWNER ? { ...req, _owner: OWNER } : req) }).then((r) => r.json()).then((r) => { if (!r.ok) throw Object.assign(new Error(r.error), r.unavailable ? { unavailable: true } : {}); return r; });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const INST = /^OB_.*_instance\d+$/;
 export const S = (window.BZ = { status: null, doc: null, census: null, cam: null, engines: {}, results: [] });

@@ -5,7 +5,7 @@
 import http from 'node:http';
 import net from 'node:net';
 import vm from 'node:vm';
-import { createHash } from 'node:crypto';
+import { createHash, timingSafeEqual } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { execFile } from 'node:child_process';
 import { toUsd, roundTrip } from './usd.mjs';
@@ -456,7 +456,11 @@ const PUBLIC_ALLOW = new Set(['x3d', 'params', 'graph', 'build', 'set', 'shot', 
   'usdjoints', 'tensegrity', 'agent-info', 'muse-list']);
 // Demo mode (BLENDERIZER_ALLOW_AGENT=1, the owner's choice): the NVIDIA agent and the muse run on the owner's key, inside the
 // hard hourly/daily caps, and what they and the page record (ledger reactions, tour and replay saves) is kept.
-const PUBLIC_KEYED = new Set(['agent-tick', 'agent-critique', 'agent-validate', 'agent-verdict', 'muse-now', 'muse-react', 'tour-save', 'replay-save']);
+const PUBLIC_KEYED = new Set(['agent-tick', 'agent-critique', 'agent-validate', 'agent-verdict', 'muse-now']);
+// What lands in the owner's kept data (ledger reactions, saved tours and replays) needs the owner's token: a Space secret,
+// BLENDERIZER_OWNER_TOKEN, sent by the page once the owner opens it as <space-url>/#owner=<token>. Anyone else can run everything, not write it.
+const OWNER_ONLY = new Set(['muse-react', 'tour-save', 'replay-save']);
+const sameSecret = (a, b) => { const x = createHash('sha256').update(String(a || '')).digest(), y = createHash('sha256').update(String(b || '')).digest(); return timingSafeEqual(x, y); };
 // an op this host does not offer (refused in public mode, or a tool that is not installed here): the page shows a
 // "not available" row instead of treating it as a failed check
 const unavailable = (msg) => Object.assign(new Error(msg), { unavailable: true });
@@ -467,13 +471,16 @@ const QUOTA = Number(process.env.BLENDERIZER_CACHE_QUOTA || 2e9), CHEAP = new Se
 let cacheBytes = 0, measuredAt = 0;
 const du = (d) => { let n = 0; for (const e of readdirSync(d, { withFileTypes: true })) { try { n += e.isDirectory() ? du(join(d, e.name)) : statSync(join(d, e.name)).size; } catch { /* gone */ } } return n; };
 function publicGate(req, ip) {
+  const owner = req._owner; delete req._owner;   // never passed on to an op
   if (!PUBLIC) return;
+  const ownerOk = !!process.env.BLENDERIZER_OWNER_TOKEN && sameSecret(owner, process.env.BLENDERIZER_OWNER_TOKEN);
+  if (OWNER_ONLY.has(req.op) && !ownerOk) throw unavailable(req.op + ' (saving to the kept data) is for the owner only on the public hub');
   if (Date.now() - measuredAt > 5000) { measuredAt = Date.now(); try { cacheBytes = du(CACHE); } catch { /* keep the last */ } }
   if (cacheBytes > QUOTA && !CHEAP.has(req.op)) throw new Error('the public hub\'s cache is full: only viewing is available until it restarts');
   if ('seconds' in req) req.seconds = Math.min(8, Math.max(0.5, +req.seconds || 4));
   if ('keys' in req) req.keys = Math.min(400, Math.max(2, req.keys | 0 || 97));
   const keyed = PUBLIC_KEYED.has(req.op) && process.env.BLENDERIZER_ALLOW_AGENT === '1';
-  if (!PUBLIC_ALLOW.has(req.op) && !keyed) throw unavailable(String(req.op).slice(0, 40) + ' is not available on the public hub');
+  if (!PUBLIC_ALLOW.has(req.op) && !keyed && !(OWNER_ONLY.has(req.op) && ownerOk)) throw unavailable(String(req.op).slice(0, 40) + ' is not available on the public hub');
   for (const k of ['x3d', 'xml', 'text']) if (typeof req[k] === 'string' && req[k].length > 8e6) throw new Error('document too large for the public hub (8 MB)');
   if (req.op === 'shot') { req.w = Math.min(1024, Math.max(16, req.w | 0 || 256)); req.h = Math.min(1024, Math.max(16, req.h | 0 || 256)); }
   const now = Date.now(), fresh = (q) => q.filter((t) => now - t < 60000);

@@ -41,7 +41,7 @@ export function initMuse({ api, $ }) {
     if (i.children.length) c.append(el('div', 'lin', 'grew into ' + i.children.join(', ')));
     c.append(el('small', 'by', `${i.when.slice(5, 16).replace('T', ' ')} · ${i.scene} · ${i.model.split('/').pop()} · ${(i.ms / 1000).toFixed(1)} s`));
     const acts = el('div', 'macts');
-    for (const [v, t] of [['keep', 'keep'], ['built', 'built'], ['drop', 'drop']]) { const b = el('button', 'tab' + (i.state === v ? ' on' : ''), t); b.onclick = async () => { await api({ op: 'muse-react', id: i.id, verdict: i.state === v ? 'new' : v }); load(); }; acts.append(b); }
+    for (const [v, t] of [['keep', 'keep'], ['built', 'built'], ['drop', 'drop']]) { const b = el('button', 'tab' + (i.state === v ? ' on' : ''), t); b.onclick = async () => { try { await api({ op: 'muse-react', id: i.id, verdict: i.state === v ? 'new' : v }); } catch (e) { b.title = e.message; b.textContent = 'owner only'; return; } load(); }; acts.append(b); }
     c.append(acts);
     return c;
   }

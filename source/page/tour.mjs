@@ -4,6 +4,7 @@
 // Each finished tour is saved by the hub (cache/tour-latest.json), so the last one can be shown without rerunning.
 
 const esc = (t) => String(t).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+const num = (v) => (Number.isFinite(+v) && v !== null && v !== '' ? String(+v) : '?');   // a saved tour is data: its numbers are coerced, never interpolated as they came
 const idOf = (name) => name.split(' · ')[0];
 // natural order: 1, 2, 4, 4b, 4c, 4g, 4gc, 12a … with witnesses first, then their controls
 const ord = (id) => { const m = id.match(/^(\d+)([a-z]*)$/) || [0, 99, id]; return +m[1] * 100 + (m[2] ? m[2].charCodeAt(0) - 96 + (m[2].length > 1 ? m[2].charCodeAt(1) / 1000 : 0) : 0); };
@@ -45,22 +46,22 @@ export function scoreboard(tour, { closable = true } = {}) {
 export function catalogue(sw) {
   const all = sw.scenes, graded = (id) => all.map((s) => s.rows.find((r) => r.id === id)).filter((r) => r && !/SKIP|LOGGED/.test(r.verdict));
   const ok = (id) => { const g = graded(id); return `${g.filter((r) => r.pass).length}/${g.length}`; };
-  const trips = all.map((s) => s.trip).filter(Boolean), keptRoutes = trips.reduce((a, t) => a + t.routesB, 0), allRoutes = trips.reduce((a, t) => a + t.routesA, 0);
+  const trips = all.map((s) => s.trip).filter(Boolean), keptRoutes = trips.reduce((a, t) => a + (+t.routesB || 0), 0), allRoutes = trips.reduce((a, t) => a + (+t.routesA || 0), 0);
   const lostTypes = {}; for (const t of trips) for (const k of t.lost) lostTypes[k] = (lostTypes[k] || 0) + 1;
   const v = (s, id) => { const r = s.rows.find((x) => x.id === id); return r ? `<td class="c ${tone(r)}" title="${esc(r.name + ' — ' + r.detail)}">${esc(r.verdict.replace(/^AGREE /, ''))}</td>` : '<td class="c none">·</td>'; };
   return `
     <div class="tour-head"><b>Library sweep</b> <span class="mode ${esc(sw.mode)}">${sw.mode === 'live' ? `every scene through live Blender ${esc(sw.blender || '')}` : 'SIMULATED: authored files only'}</span>
       <span class="tour-when">${esc(new Date(sw.started).toLocaleString())}${sw.finished ? ` · ${((sw.finished - sw.started) / 60000).toFixed(1)} min` : ` · ${all.length} done, running…`}</span><button id="lib-again">run again</button><button id="tour-x">close</button></div>
     <div class="tour-big">
-      <div><b>${all.length}</b><span>authored scenes</span></div>
-      <div><b>${ok('1')}</b><span>1 · Blender's render = X_ITE</span></div>
-      <div><b>${ok('1c')}</b><span>1c · colour swap caught</span></div>
-      <div><b>${ok('6')}</b><span>6 · Rust reader agrees</span></div>
-      <div><b>${keptRoutes}/${allRoutes}</b><span>ROUTEs kept through Blender</span></div>
+      <div><b>${num(all.length)}</b><span>authored scenes</span></div>
+      <div><b>${esc(ok('1'))}</b><span>1 · Blender's render = X_ITE</span></div>
+      <div><b>${esc(ok('1c'))}</b><span>1c · colour swap caught</span></div>
+      <div><b>${esc(ok('6'))}</b><span>6 · Rust reader agrees</span></div>
+      <div><b>${num(keptRoutes)}/${num(allRoutes)}</b><span>ROUTEs kept through Blender</span></div>
     </div>
     <p class="tour-note">Lost through Blender (scenes affected): ${Object.entries(lostTypes).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${esc(k)} ${n}`).join(', ') || 'nothing'}.</p>
     <div class="tour-scroll"><table class="cat"><thead><tr><th>scene</th><th>1</th><th>1c</th><th>6</th><th>shapes</th><th>ROUTEs</th><th>lost through Blender</th><th>s</th></tr></thead><tbody>
-      ${all.map((s) => { const t = s.trip; return `<tr><th title="${esc(s.scene)}">${esc(s.scene.replace(/^L:/, ''))}</th>${v(s, '1')}${v(s, '1c')}${v(s, '6')}<td>${t ? `${t.a.shapes ?? '?'}→${t.b.shapes ?? '?'}` : '·'}</td><td class="${t && t.routesB < t.routesA ? 'far' : ''}">${t ? `${t.routesA}→${t.routesB}` : '·'}</td><td>${t ? esc(t.lost.join(', ') || '—') : esc(s.error || '·')}</td><td>${(s.ms / 1000).toFixed(0)}</td></tr>`; }).join('')}
+      ${all.map((s) => { const t = s.trip; return `<tr><th title="${esc(s.scene)}">${esc(s.scene.replace(/^L:/, ''))}</th>${v(s, '1')}${v(s, '1c')}${v(s, '6')}<td>${t ? `${num(t.a.shapes)}→${num(t.b.shapes)}` : '·'}</td><td class="${t && t.routesB < t.routesA ? 'far' : ''}">${t ? `${num(t.routesA)}→${num(t.routesB)}` : '·'}</td><td>${t ? esc(t.lost.join(', ') || '—') : esc(s.error || '·')}</td><td>${num((s.ms / 1000).toFixed(0))}</td></tr>`; }).join('')}
     </tbody></table></div>
     <p class="tour-note">Each scene: x3d-blender-io imports the authored file into Blender, exports it again; Blender renders it (witness 1 against X_ITE drawing the re-export, unlit), 1c recolours the most common material and must be caught, 6 reads the re-export with x3d.wgpu's Rust loader, and witness 17 counts what survived (x3d-view on both documents, plus a tag census). Hover a cell for its numbers.</p>`;
 }
