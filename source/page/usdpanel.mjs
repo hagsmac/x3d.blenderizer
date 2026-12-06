@@ -76,7 +76,7 @@ export function renderUsd(box, st, ctx) {
   const storm = () => {
     const r = ctx.storm;
     if (!r) { body.append(el('div', 'cap', 'Hydra Storm is rendering this stage (headless, on Metal)…')); return; }
-    if (!r.rendered) { body.append(el('div', 'cap', 'Storm could not render this stage: ' + (r.error || 'no image'))); return; }
+    if (!r.rendered) { body.append(el('div', 'cap', r.unavailable ? 'Not available on this host: ' + r.error + '. The stage, opinions, mapping and .usda tabs are unaffected.' : 'Storm could not render this stage: ' + (r.error || 'no image'))); return; }
     const row = el('div', 'stormrow');
     for (const v of r.views) { const f = el('figure', 'storm'); const im = new Image(); im.src = `/api/storm/${r.sha}/${v.file}`; im.alt = 'Hydra Storm render, ' + v.view; f.append(im, el('figcaption', null, `${v.view}${v.seconds != null ? ` at t = ${v.seconds} s (keyframes as timeSamples)` : ''} · ${v.ms} ms`)); row.append(f); }
     body.append(row, el('div', 'cap', `Rendered by ${r.via}, ${r.ms} ms in all${r.cache === 'hit' ? ' (saved earlier, served from cache/storm)' : ', saved under cache/storm'}. The camera is authored in the session layer only; the package is untouched. Storm draws what is IN the stage: what x3d.nVidia lost or the healer moved to the sidecar is not here, which is the point of looking.`));

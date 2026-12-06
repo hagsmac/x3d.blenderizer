@@ -16,6 +16,8 @@ export function loadConfig(root) {
   const f = join(root, 'config.local.json');
   let c = {};
   if (existsSync(f)) { try { c = JSON.parse(readFileSync(f, 'utf8')); } catch (e) { console.log('config.local.json unreadable:', e.message); } }
+  // a hosted copy has no config file: the same JSON comes in one secret (BLENDERIZER_CONFIG), the key alone in NVIDIA_API_KEY
+  else if (process.env.BLENDERIZER_CONFIG) { try { c = JSON.parse(process.env.BLENDERIZER_CONFIG); } catch (e) { console.log('BLENDERIZER_CONFIG is not valid JSON'); } }
   const key = (typeof c.nvidia_key === 'string' && c.nvidia_key.trim()) || process.env.NVIDIA_API_KEY || null;
   const cfg = { ...DEFAULTS, ...Object.fromEntries(Object.entries(c).filter(([k]) => k in DEFAULTS)) };
   return {

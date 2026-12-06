@@ -22,7 +22,10 @@ const WORK = resolve(ROOT, '..');
 const arg = (k, d) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : d; };
 const PORT = Number(process.env.BLENDERIZER_HTTP_PORT || arg('--port', 8930)), HOST = process.env.BLENDERIZER_HOST || '127.0.0.1', PUBLIC = process.env.BLENDERIZER_PUBLIC === '1', BPORT = Number(process.env.BLENDERIZER_PORT || 8931), TEST = process.argv.includes('--test');
 const sha = (s) => createHash('sha256').update(s).digest('hex');
-const CACHE = join(ROOT, 'cache'); mkdirSync(CACHE, { recursive: true });
+// BLENDERIZER_DATA moves everything the hub writes (cache/, accret/) off the checkout: a hosted Space points it at a folder it
+// syncs to a private dataset (space/persist.py), so what the agents produce survives a restart
+const DATA = process.env.BLENDERIZER_DATA ? resolve(process.env.BLENDERIZER_DATA) : ROOT;
+const CACHE = join(DATA, 'cache'); mkdirSync(CACHE, { recursive: true });
 export const DEFAULT_CAM = { target: [0, 0.55, 0], yaw: 0.6, pitch: 0.62, dist: 6.4, fov: 0.7854 };
 // G5's captures are whole small worlds (a garden, a lawn): framed the way the Dec 2 x3d.wgpu orbit framed them
 const SCENE_CAM = { G11: { target: [-2.1, 2.2, -2.8], yaw: 0.25, pitch: 0.18, dist: 9.5, fov: 1.1 },   // the bloom on the floor, the walls and dome behind
@@ -149,7 +152,7 @@ function baked(sid, name) {
 }
 let simParams = null;  // simulated mode: the preset in effect
 const SCENES = ['G1', 'G2', 'G3', 'G4', 'G5', 'G6', 'G7', 'G8', 'G9', 'G10', 'G11', 'G12', 'G13', 'G14', 'G15', 'G16', 'G17', 'G18', 'G19', 'G20', 'G21', 'G22', 'G23'];
-const X3D_VIEW = join(WORK, 'wgpu-nbody', 'target', 'debug', 'x3d-view');   // x3d.wgpu's own loader (x3d-scene, Rust), built from this checkout
+const X3D_VIEW = process.env.BLENDERIZER_X3D_VIEW || join(WORK, 'wgpu-nbody', 'target', 'debug', 'x3d-view');   // x3d.wgpu's own loader (x3d-scene, Rust), built from this checkout
 /** x3d.wgpu's Rust loader on a document: its one-line summary as numbers, plus what it says it skipped. Cached by the document's hash. */
 function rustCensus(x3d) {
   const h = sha(x3d), f = join(CACHE, 'rust-' + h + '.json');
@@ -159,7 +162,7 @@ function rustCensus(x3d) {
     const text = String(stdout) + String(stderr), m = text.match(/shapes (\d+)\s+meshes (\d+)\s+triangles (\d+)\s+line segments (\d+)\s+points (\d+)\s+lights (\d+)\s+viewpoints (\d+)\s+routes (\d+)/);
     const r = m ? { ok: true, shapes: +m[1], meshes: +m[2], triangles: +m[3], lines: +m[4], points: +m[5], lights: +m[6], viewpoints: +m[7], routes: +m[8], nothingSkipped: /nothing skipped/.test(text), text: text.trim().split('\n').slice(1, 8).join('\n') }
       : { ok: false, refused: true, text: text.trim().split('\n').slice(0, 6).join('\n'), exit: err ? err.code : 0 };
-    r.binary = 'x3d-view (x3d.wgpu, work/wgpu-nbody debug build)'; writeFileSync(f, JSON.stringify(r)); ok(r);
+    r.binary = process.env.BLENDERIZER_X3D_VIEW ? 'x3d-view (x3d.wgpu, release build in this image)' : 'x3d-view (x3d.wgpu, work/wgpu-nbody debug build)'; writeFileSync(f, JSON.stringify(r)); ok(r);
   }));
 }
 // ---------- USD lane (M3) ----------
@@ -326,6 +329,9 @@ async function usdOp(req) {
     writeFileSync(f, JSON.stringify(res)); return { ...res, ran: true, ok: true };
   }
   if (req.op === 'usd-render') {   // tile F: OpenUSD's own renderer (Hydra Storm, headless on Metal) draws x3d.nVidia's stage; saved under cache/storm
+    // Storm draws through the platform's GPU API: Metal on a Mac. A CPU-only Linux host has no such context (found 2026-12-06: the
+    // image's Storm aborts with a C++ length_error), so it says so instead; BLENDERIZER_STORM=1 tries it anyway on a host with a GPU.
+    if (process.platform !== 'darwin' && process.env.BLENDERIZER_STORM !== '1') throw unavailable('Hydra Storm needs a GPU context, which this host does not have (on the Mac it runs on Metal)');
     const f = usdaBySha.get(req.sha); if (!f) throw new Error('unknown usda ' + req.sha);
     const dir = join(CACHE, 'storm', req.sha), j = join(dir, 'render.json');
     if (existsSync(j)) return { ...JSON.parse(readFileSync(j, 'utf8')), sha: req.sha, cache: 'hit' };
@@ -445,10 +451,15 @@ async function usdOp(req) {
 // (they spend the owner's key). Never public: code reload, the tripwire, anything that writes client data to disk
 // (tour/replay saves, ledger reactions, the x3dom census) and the local Rust loader. Shots capped at 1024 px.
 // Rate: 60 commands a minute per client, 600 in all.
-const PUBLIC_ALLOW = new Set(['x3d', 'params', 'graph', 'build', 'set', 'shot', 'play', 'library', 'lib-source', 'splatformats', 'tour-latest',
+const PUBLIC_ALLOW = new Set(['x3d', 'params', 'graph', 'build', 'set', 'shot', 'play', 'library', 'lib-source', 'splatformats', 'tour-latest', 'rust',
   'conformance', 'preflight', 'packages', 'package-check', 'usd', 'usdstage', 'usdvalidate', 'usd-render', 'roundtrip', 'mujoco', 'scenelaws',
   'usdjoints', 'tensegrity', 'agent-info', 'muse-list']);
-const PUBLIC_KEYED = new Set(['agent-tick', 'agent-critique', 'agent-validate', 'agent-verdict', 'muse-now']);
+// Demo mode (BLENDERIZER_ALLOW_AGENT=1, the owner's choice): the NVIDIA agent and the muse run on the owner's key, inside the
+// hard hourly/daily caps, and what they and the page record (ledger reactions, tour and replay saves) is kept.
+const PUBLIC_KEYED = new Set(['agent-tick', 'agent-critique', 'agent-validate', 'agent-verdict', 'muse-now', 'muse-react', 'tour-save', 'replay-save']);
+// an op this host does not offer (refused in public mode, or a tool that is not installed here): the page shows a
+// "not available" row instead of treating it as a failed check
+const unavailable = (msg) => Object.assign(new Error(msg), { unavailable: true });
 const rate = new Map(), all = [];
 // disk: past the quota only the cheap read ops answer (everything else may write cache files: exports, shots from new
 // cameras, USD, MuJoCo). Measured lazily, at most every 5 s, so the count never lags by more than that.
@@ -462,7 +473,7 @@ function publicGate(req, ip) {
   if ('seconds' in req) req.seconds = Math.min(8, Math.max(0.5, +req.seconds || 4));
   if ('keys' in req) req.keys = Math.min(400, Math.max(2, req.keys | 0 || 97));
   const keyed = PUBLIC_KEYED.has(req.op) && process.env.BLENDERIZER_ALLOW_AGENT === '1';
-  if (!PUBLIC_ALLOW.has(req.op) && !keyed) throw new Error(String(req.op).slice(0, 40) + ' is not available on the public hub');
+  if (!PUBLIC_ALLOW.has(req.op) && !keyed) throw unavailable(String(req.op).slice(0, 40) + ' is not available on the public hub');
   for (const k of ['x3d', 'xml', 'text']) if (typeof req[k] === 'string' && req[k].length > 8e6) throw new Error('document too large for the public hub (8 MB)');
   if (req.op === 'shot') { req.w = Math.min(1024, Math.max(16, req.w | 0 || 256)); req.h = Math.min(1024, Math.max(16, req.h | 0 || 256)); }
   const now = Date.now(), fresh = (q) => q.filter((t) => now - t < 60000);
@@ -488,7 +499,7 @@ async function op0(req) {
   if (['usd', 'usdstage', 'roundtrip', 'conformance', 'packages', 'usdvalidate', 'package-check', 'preflight', 'usd-render', 'mujoco', 'scenelaws', 'usdjoints', 'tensegrity'].includes(req.op)) return usdOp(req);
   if (/^muse-/.test(req.op)) return museOp(req);
   if (/^agent-|^tripwire$|^x3dom-census$|^tour-|^replay-/.test(req.op)) return agentOp(req);
-  if (req.op === 'rust') { if (typeof req.x3d !== 'string' || req.x3d.length > 64e6) throw new Error('x3d text required'); return rustCensus(req.x3d); }
+  if (req.op === 'rust') { if (!existsSync(X3D_VIEW)) throw unavailable('the x3d.wgpu native loader (x3d-view) is not built on this host'); if (typeof req.x3d !== 'string' || req.x3d.length > 64e6) throw new Error('x3d text required'); return rustCensus(req.x3d); }
   if (req.op === 'library') return { sets: LIBRARY.sets, built: LIBRARY.built, scenes: LIBRARY.scenes };
   if (req.op === 'lib-source') { if (!LIB.has(req.id)) throw new Error('not in the library: ' + req.id); const x3d = libDoc(req.id), m = LIBX.get(req.id); return { id: req.id, x3d, polish: m.polish, macro: m.macro, pieces: { before: m.before, after: m.after } }; }
   if (req.op === 'build' && LIB.has(req.scene)) {
@@ -598,7 +609,7 @@ const agent = makeAgent({
   },
 });
 // ---------- the muse (tile J) and x3d.accret: ideas, two or three an hour, persisted and accreting (hub/muse.mjs) ----------
-const muse = makeMuse({ root: ROOT, cacheDir: CACHE, emit, watching: () => clients.size > 0 && (!PUBLIC || process.env.BLENDERIZER_ALLOW_AGENT === '1'),   // public hub: the muse spends the owner's key only on opt-in
+const muse = makeMuse({ root: ROOT, dataDir: DATA, cacheDir: CACHE, emit, watching: () => clients.size > 0 && (!PUBLIC || process.env.BLENDERIZER_ALLOW_AGENT === '1'),   // public hub: the muse spends the owner's key only on opt-in
   snapshot: async () => ({ scene: state.scene, title: TITLES[state.scene] || state.scene, mode: state.mode, verdicts: lastVerdicts }) });
 async function museOp(req) {
   if (req.op === 'muse-list') return muse.list();
@@ -686,7 +697,7 @@ function serve() {
       if (p.startsWith('/api/usda/')) { const f = usdaBySha.get(p.slice(10)); if (!f) return send(404, 'unknown', 'text/plain'); r.writeHead(200, { 'content-type': 'text/plain; charset=utf-8', 'content-disposition': 'inline; filename="scene.usda"' }); return r.end(readFileSync(f)); }
       if (p === '/api/cmd' && q.method === 'POST') {
         let body = ''; for await (const c of q) body += c;
-        try { const req = JSON.parse(body); publicGate(req, clientOf(q)); return send(200, { ok: true, ...(await op(req)) }); } catch (e) { return send(200, { ok: false, error: e.message, mode: state.mode }); }
+        try { const req = JSON.parse(body); publicGate(req, clientOf(q)); return send(200, { ok: true, ...(await op(req)) }); } catch (e) { return send(200, { ok: false, error: e.message, mode: state.mode, ...(e.unavailable ? { unavailable: true } : {}) }); }
       }
       if (TEST && p === '/api/test/freeze') { state.frozen = url.searchParams.get('on') !== '0'; emit('status', status()); return send(200, { frozen: state.frozen }); }
       if (p.startsWith('/splat/')) {   // G5's SPZ captures, by allow-listed name only (no paths from the request reach the disk)

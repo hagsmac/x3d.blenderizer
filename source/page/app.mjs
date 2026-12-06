@@ -23,7 +23,7 @@ import { splatMesh } from './splats3.mjs';
 import { viewOnly, pngPixels, probePixels as probeOn, compare, grade, colourSwap } from './honesty.mjs';
 
 const $ = (id) => document.getElementById(id);
-const api = (req) => fetch('/api/cmd', { method: 'POST', body: JSON.stringify(req) }).then((r) => r.json()).then((r) => { if (!r.ok) throw new Error(r.error); return r; });
+const api = (req) => fetch('/api/cmd', { method: 'POST', body: JSON.stringify(req) }).then((r) => r.json()).then((r) => { if (!r.ok) throw Object.assign(new Error(r.error), r.unavailable ? { unavailable: true } : {}); return r; });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const INST = /^OB_.*_instance\d+$/;
 export const S = (window.BZ = { status: null, doc: null, census: null, cam: null, engines: {}, results: [] });
@@ -285,7 +285,7 @@ export async function refresh() {
   $('fC').textContent = `loaded ${lt.times.bab.toFixed(0)} ms`; if (WGPU.v) $('fE').textContent = `loaded ${(lt.times.wgpu || 0).toFixed(0)} ms`;
   if (isLib() && S.status.mode !== 'live') { S.shot = null; $('shot').removeAttribute('src'); }
   else { const shot = await api({ op: 'shot' }); $('shot').src = 'data:image/png;base64,' + shot.png; S.shot = shot.png; }
-  await Referee.witnesses();
+  try { await Referee.witnesses(); } catch (e) { console.warn('witness pass', e); }   // whatever happened there, tile F still gets its stage
   if (!(S.touring && isLib())) await usdLane();   // a library sweep skips the USD lane (84 translations); picking a scene runs it
 }
 
@@ -314,7 +314,7 @@ async function usdLane() {
   // the composed stage, read with pxr: x3d.nVidia's layer, plus a UsdPhysics layer when the X3D has RigidBodyPhysics
   S.stage = null; $('usd-body').textContent = 'composing the stage with pxr…';
   S.usdUi = S.usdUi || {}; S.usdUi.storm = null;
-  api({ op: 'usd-render', sha: u.sha }).then((r) => { if (S.usdUi.sha === u.sha) { S.usdUi.storm = r; S.usdUi.redraw && S.usdUi.redraw(); } }).catch((e) => { S.usdUi.storm = { rendered: false, error: e.message }; });
+  api({ op: 'usd-render', sha: u.sha }).then((r) => { if (S.usdUi.sha === u.sha) { S.usdUi.storm = r; S.usdUi.redraw && S.usdUi.redraw(); } }).catch((e) => { S.usdUi.storm = { rendered: false, error: e.message, unavailable: !!e.unavailable }; });
   try { S.stage = await api({ op: 'usdstage', sha: u.sha, x3d: S.doc }); S.usdUi.sha = u.sha; S.usdUi.x3d = S.doc; S.usdUi.usd = u; renderUsd($('usd'), S.stage, S.usdUi); }
   catch (e) { $('usd-body').textContent = 'stage: ' + e.message; }
   if (S.stage && S.stage.physics) $('usd-meta').textContent += ` · +UsdPhysics layer (${S.stage.physics.x3d.bodies.length} bodies)`;
@@ -382,6 +382,12 @@ const Referee = (window.Referee = {
   },
   async honesty(xml, png) { const r = compare(await pngPixels(png), await probePixels(xml)); return { ...r, verdict: grade(r.iou, r.p95, r.off48) }; },
   counts(expected) { return ENGINES.filter((e) => e !== WGPU || e.v).map((e) => ({ engine: e.name, count: e.count(expected), drawn: e.drawn() })); },
+  /** Run one witness so that its failing cannot stop the others: an op this host does not offer becomes a SKIP row (not counted), anything else an ERROR row. */
+  async guard(name, fn, control = false) {
+    try { await fn(); } catch (e) {
+      this.add({ control, name, pass: !!e.unavailable, verdict: e.unavailable ? 'SKIP' : 'ERROR', detail: e.unavailable ? `not available on this host: ${e.message}. Not counted.` : `the witness did not run: ${e.message}` });
+    }
+  },
   witnesses() { return (this.q = (this.q || Promise.resolve()).catch(() => {}).then(() => this.grade())); },   // one grading at a time: overlapping refreshes queue
   async grade() {
     this.rows = this.rows.filter((r) => r.control || /^[789]/.test(r.name)); const sim = S.status && S.status.mode === 'simulated', c0 = S.census, sid = S.status.scene;
@@ -414,12 +420,12 @@ const Referee = (window.Referee = {
       const ms = (S.status.params.find((p) => p.name === 'Max Slope') || {}).value, w = M2.slopeWitness(S.doc, ms);
       this.add({ name: '3 · Field bake (slope rule)', pass: w.ok, verdict: w.ok ? 'AGREE' : 'FAR', detail: `${w.rocks} rocks re-checked against the exported terrain (${w.faces} faces): worst |dz| ${w.worstDz.toExponential(1)}, slope margin ≥ ${w.minMargin.toFixed(3)} (rule: face normal.z ≥ cos ${ms}°, Newell normal of each exported face); off surface ${w.off}, too steep ${w.steep}, outside ${w.miss}` });
     }
-    if (c0.behaviour && c0.behaviour.rocks) { await this.rigid(c0.behaviour); this.physicsLaws(c0.behaviour, false); await this.mujoco(c0.behaviour, false); await this.paddle(c0.behaviour, false); }
-    else if (c0.behaviour) await this.behaviour(S.doc, false);
-    await this.rust(S.doc, false);
-    if (c0.library) await this.roundTrip(S.orig, S.doc, c0.library);
-    if (c0.library) { await this.sceneLaws(c0.library, false); await this.usdTwin(c0.library, false); }
-    else if (SL.LAW_SCENES.has(sid)) { await this.sceneLaws(sid, false); if (sid === 'G20') await this.tensegrity(false); }
+    if (c0.behaviour && c0.behaviour.rocks) { await this.guard('12 · rigid bodies', () => this.rigid(c0.behaviour)); this.physicsLaws(c0.behaviour, false); await this.guard('24 · Bullet vs MuJoCo', () => this.mujoco(c0.behaviour, false)); await this.guard('22 · paddle', () => this.paddle(c0.behaviour, false)); }
+    else if (c0.behaviour) await this.guard('4 · behaviour', () => this.behaviour(S.doc, false));
+    await this.guard('6 · Rust reader (x3d.wgpu loader)', () => this.rust(S.doc, false));
+    if (c0.library) await this.guard('17 · Blender round trip', () => this.roundTrip(S.orig, S.doc, c0.library));
+    if (c0.library) { await this.guard('25 · Physics the scene claims', () => this.sceneLaws(c0.library, false)); await this.guard('26 · UsdPhysics twin', () => this.usdTwin(c0.library, false)); }
+    else if (SL.LAW_SCENES.has(sid)) { await this.guard('25 · Physics the scene claims', () => this.sceneLaws(sid, false)); if (sid === 'G20') await this.guard('27 · Tensegrity twin', () => this.tensegrity(false)); }
     S.results.push({ when: Date.now(), scene: sid, rows: this.rows.filter((r) => !r.control).map((r) => [r.name, r.verdict]) });
   },
   // 17 (library scenes): what survives X3D -> Blender (x3d-blender-io importer) -> X3D (its exporter). Both documents go
@@ -824,10 +830,10 @@ const Referee = (window.Referee = {
     if (S.census.behaviour && !S.census.behaviour.rocks) await this.behaviour(M2.shiftKeys(S.doc, 'CI_' + S.census.behaviour.object), true);
     let bad = S.doc.replace(/coordIndex="(\d+)/, 'coordIndex="x$1');
     if (bad === S.doc) this.add({ control: true, name: '6c · malformed coordIndex', pass: true, verdict: 'SKIP', detail: 'not applicable: this document has no coordIndex to corrupt (G5 is splats only). Not counted.' });
-    else await this.rust(bad, true); await this.usdRoundTrip(true); await this.usdValidate(true); await this.physicsBridge(true); await this.splatBridge(true); await this.packageCheck(true);
+    else await this.guard('6c · malformed coordIndex', () => this.rust(bad, true), true); for (const [n, f] of [['usd round trip', () => this.usdRoundTrip(true)], ['usd validators', () => this.usdValidate(true)], ['physics bridge', () => this.physicsBridge(true)], ['splat bridge', () => this.splatBridge(true)], ['package check', () => this.packageCheck(true)]]) await this.guard(n + ' (control)', f, true);
     if (S.census.behaviour && S.census.behaviour.rocks) { this.physicsLaws(S.census.behaviour, true); await this.mujoco(S.census.behaviour, true); await this.paddle(S.census.behaviour, true); }
-    if (S.census.library) { await this.sceneLaws(S.census.library, true); await this.usdTwin(S.census.library, true); }
-    else if (SL.LAW_SCENES.has(S.status.scene)) { await this.sceneLaws(S.status.scene, true); if (S.status.scene === 'G20') await this.tensegrity(true); }
+    if (S.census.library) { await this.guard('25c', () => this.sceneLaws(S.census.library, true), true); await this.guard('26c', () => this.usdTwin(S.census.library, true), true); }
+    else if (SL.LAW_SCENES.has(S.status.scene)) { await this.guard('25c', () => this.sceneLaws(S.status.scene, true), true); if (S.status.scene === 'G20') await this.guard('27c', () => this.tensegrity(true), true); }
     if (S.m4) { await S.m4.control7(); await S.m4.witness8(); }
   },
 });

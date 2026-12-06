@@ -1,6 +1,15 @@
 # Blenderizer v2, live edition, for a Hugging Face Docker Space (CPU basic: 2 vCPU, 16 GB).
 # One container: Blender 5.3 (headless, the link), the hub (Node, no npm packages), pxr from Blender's own Python with
 # x3d.nVidia (USD) and MuJoCo. Build context: the folder space/build-space.sh assembles.
+# ---- stage 1: x3d.wgpu's own X3D loader (x3d-view), the Rust reader witness 6 grades the document with -----------------
+FROM rust:1-bookworm AS x3dview
+ARG WGPU_REPO=https://github.com/hagopjay/x3d.wgpu.git
+ARG WGPU_REF=dceb72b94e947eb8ca5838e3666890382261cd1f
+RUN git init -q /src && cd /src && git remote add origin "$WGPU_REPO" \
+    && git fetch -q --depth 1 origin "$WGPU_REF" && git checkout -q FETCH_HEAD \
+    && cargo build --release --locked -p x3d-render --bin x3d-view && /src/target/release/x3d-view --help > /dev/null
+
+# ---- stage 2: the Space ---------------------------------------------------------------------------------------------------
 FROM node:22-bookworm-slim
 
 ARG BLENDER_SERIES=5.3
@@ -28,7 +37,7 @@ RUN set -eu; f=blender-${BLENDER_VERSION}-linux-x64.tar.xz; ok=0; \
     tar -xJf /tmp/blender.tar.xz -C /opt && mv "/opt/blender-${BLENDER_VERSION}-linux-x64" /opt/blender && rm /tmp/blender.tar.xz
 
 ENV BPY=/opt/blender/${BLENDER_SERIES}/python/bin/python3.13
-RUN "$BPY" -m ensurepip && "$BPY" -m pip install --no-cache-dir lxml "mujoco==${MUJOCO_VERSION}"
+RUN "$BPY" -m ensurepip && "$BPY" -m pip install --no-cache-dir lxml "mujoco==${MUJOCO_VERSION}" huggingface_hub
 
 RUN git clone "$NVIDIA_REPO" /opt/x3d.nVidia && git -C /opt/x3d.nVidia checkout "$NVIDIA_REF"
 
@@ -38,6 +47,8 @@ ARG LOOM_REF=51b62da008d674f238d2cad159984d715415fd92
 RUN git init -q /opt/loom && cd /opt/loom && git remote add origin "$LOOM_REPO" && git sparse-checkout set formats/usd \
     && git fetch -q --depth 1 --filter=blob:none origin "$LOOM_REF" && git checkout -q FETCH_HEAD && test -f formats/usd/x3dusd.py
 
+COPY --from=x3dview /src/target/release/x3d-view /opt/x3d-view
+
 # Hugging Face runs the container as uid 1000, which is the image's "node" user
 USER node
 ENV HOME=/home/node
@@ -45,7 +56,11 @@ WORKDIR /home/node/app
 COPY --chown=node:node . .
 RUN /opt/blender/blender -b --command extension install-file -r user_default --enable space/x3d_blender_io.zip
 
-ENV BLENDERIZER_HTTP_PORT=7860 BLENDERIZER_HOST=0.0.0.0 BLENDERIZER_PUBLIC=1 \
+RUN mkdir -p /home/node/data
+# BLENDERIZER_ALLOW_AGENT=1: demo mode, the NVIDIA agent and the muse run when the owner's key is a Space secret (NVIDIA_API_KEY,
+# or BLENDERIZER_CONFIG = config.local.json); HF_TOKEN (write) lets persist.py keep their data in a private dataset.
+ENV BLENDERIZER_ALLOW_AGENT=1 BLENDERIZER_DATA=/home/node/data BLENDERIZER_X3D_VIEW=/opt/x3d-view \
+    BLENDERIZER_HTTP_PORT=7860 BLENDERIZER_HOST=0.0.0.0 BLENDERIZER_PUBLIC=1 \
     BLENDERIZER_LIBS=/home/node/app/space-libs BLENDERIZER_NVIDIA_REPO=/opt/x3d.nVidia BLENDERIZER_LOOM=/opt/loom \
     BLENDERIZER_BLENDER=/opt/blender/blender BLENDERIZER_USD_PY=${BPY} BLENDERIZER_MUJOCO_PY=${BPY} \
     BLENDERIZER_PXR=/opt/blender/${BLENDER_SERIES}/python/lib/python3.13/site-packages

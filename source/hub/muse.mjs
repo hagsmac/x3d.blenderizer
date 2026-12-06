@@ -89,8 +89,10 @@ export function validateIdea(text, ideas, fuse) {
   return errors.length ? { ok: false, errors } : { ok: true, idea: Object.fromEntries(['title', 'pitch', 'builds_on', 'touches', 'first_step', 'witness', 'control', 'size', 'why_now'].map((k) => [k, typeof o[k] === 'string' ? o[k].trim() : o[k]])) };
 }
 
-export function makeMuse({ root, cacheDir, snapshot, watching, emit }) {
-  const dir = join(root, 'accret'), log = join(dir, 'ideas.jsonl'); mkdirSync(dir, { recursive: true });
+export function makeMuse({ root, dataDir, cacheDir, snapshot, watching, emit }) {
+  const dir = join(dataDir || root, 'accret'), log = join(dir, 'ideas.jsonl'); mkdirSync(dir, { recursive: true });
+  // a hosted copy starts from the ledger committed with the code, then grows its own (the data folder wins once it exists)
+  if (dataDir && dataDir !== root && !existsSync(log) && existsSync(join(root, 'accret', 'ideas.jsonl'))) { writeFileSync(log, readFileSync(join(root, 'accret', 'ideas.jsonl'))); }
   const records = () => { try { return readFileSync(log, 'utf8').split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean); } catch { return []; } };
   /** Fold the ledger: ideas in order, each with its latest reaction as state. */
   const fold = (recs = records()) => {

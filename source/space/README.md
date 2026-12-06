@@ -23,13 +23,24 @@ geodesic dome as a truss, with a six-strut tensegrity in a UsdPhysics twin), and
 What to know about this Space:
 - **One Blender for everyone.** The scene and sliders are shared by every open page: if someone else changes the scene,
   yours follows. It is a room, not a private session.
-- **Cold start.** The first export of each scene runs in Blender on 2 CPUs (seconds to a minute); results are cached
-  until the Space restarts.
-- **No NVIDIA agent unless the owner opts in.** The agent and muse calls are off on the public hub; the owner can turn
-  them on with an `NVIDIA_API_KEY` secret and `BLENDERIZER_ALLOW_AGENT=1` (they spend that key). Code reload, the
-  tripwire and writes to disk are never public; each visitor gets 60 commands a minute.
-- **Not here:** the captured splat scenes G5, G10, G11 (their files are not redistributed), Unity and X3D-Edit
-  bridges, PhysX / Isaac Sim.
+- **Cold start.** The first export of each scene runs in Blender (seconds to a minute); results are cached until the
+  Space restarts.
+- **Both NVIDIA agents** (the scene agent and the muse that keeps the x3d.accret ledger) run when the owner adds the key as
+  a Space secret; without it the agent runs in its scripted mode. Both stay inside hard hourly and daily caps that
+  survive restarts. Code reload and the tripwire are never available from the public page.
+- **What they record is kept.** The ledger (it starts from the 36 ideas committed with the code), the agent's log and
+  budget, and saved tours are synced every two minutes to a private dataset (`HagsMac/blenderizer-data`) and restored on
+  start. Exports, shots and USD are rebuilt from the scenes.
+- **Not on this host:** Hydra Storm renders (they need a GPU context; on the Mac they run on Metal), Unity and X3D-Edit
+  bridges, PhysX / Isaac Sim. The splat scenes G5, G10, G11 appear only when their `.spz` files are in the dataset's
+  `splats/` folder (they are not redistributed in the code repo).
+
+Owner setup (Space secrets, Settings → Variables and secrets):
+
+| Secret | What for |
+|---|---|
+| `NVIDIA_API_KEY` | turns the agent and the muse live (or put a whole `config.local.json` in `BLENDERIZER_CONFIG`, caps included) |
+| `HF_TOKEN` (write) | lets the Space keep the data above in the private dataset, which it creates itself |
 
 Source: https://github.com/hagsmac/x3d.blenderizer (MIT). Built with x3d-blender-io (GPL-3.0-or-later, shipped here as
 an extension zip), x3d.nVidia, OpenUSD (pxr from Blender), MuJoCo (Apache-2.0), Blender (GPL). The project README is
