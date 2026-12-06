@@ -15,16 +15,16 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
       libxkbcommon0 libxkbcommon-x11-0 libsm6 libice6 libwayland-client0 libwayland-cursor0 libwayland-egl1 libdbus-1-3 \
     && rm -rf /var/lib/apt/lists/*
 
-# download.blender.org answers 403 to some automated clients (found 2026-12-06 from this Mac, and on the Hub's builder):
-# fall back to a mirror, and check the tarball against the release's published SHA-256 either way
-RUN set -e; f=blender-${BLENDER_VERSION}-linux-x64.tar.xz; \
-    for base in https://download.blender.org/release https://mirrors.ocf.berkeley.edu/blender/release; do \
-      curl -fsSL "$base/Blender${BLENDER_SERIES}/$f" -o /tmp/blender.tar.xz && \
-      curl -fsSL "$base/Blender${BLENDER_SERIES}/blender-${BLENDER_VERSION}.sha256" -o /tmp/blender.sha256 && break; \
-      echo "download from $base failed, trying the next"; \
+# download.blender.org answers 403 to some automated clients (found 2026-12-06 from this Mac and on the Hub's builder), so
+# a mirror is the fallback. The expected hash is pinned here, never read from the server the tarball came from: it is the
+# one three mirrors (Berkeley, Clarkson, NLUUG) publish for blender-5.3.0-linux-x64.tar.xz. Change both when the version moves.
+ARG BLENDER_SHA256=dacb8264197a3f7fda6001285a5a506fc97ee943881261c2c3bd63c882f22e05
+RUN set -eu; f=blender-${BLENDER_VERSION}-linux-x64.tar.xz; ok=0; \
+    for base in https://download.blender.org/release https://mirrors.ocf.berkeley.edu/blender/release https://mirror.clarkson.edu/blender/release; do \
+      if curl -fsSL "$base/Blender${BLENDER_SERIES}/$f" -o /tmp/blender.tar.xz && echo "${BLENDER_SHA256}  /tmp/blender.tar.xz" | sha256sum -c -; then ok=1; break; fi; \
+      echo "no good copy from $base, trying the next"; \
     done; \
-    want=$(grep "$f" /tmp/blender.sha256 | cut -d' ' -f1); have=$(sha256sum /tmp/blender.tar.xz | cut -d' ' -f1); \
-    echo "sha256 want=$want have=$have"; test -n "$want" && test "$want" = "$have"; \
+    if [ "$ok" != 1 ]; then echo "Blender tarball not obtained with the pinned SHA-256" >&2; exit 1; fi; \
     tar -xJf /tmp/blender.tar.xz -C /opt && mv "/opt/blender-${BLENDER_VERSION}-linux-x64" /opt/blender && rm /tmp/blender.tar.xz
 
 ENV BPY=/opt/blender/${BLENDER_SERIES}/python/bin/python3.13
