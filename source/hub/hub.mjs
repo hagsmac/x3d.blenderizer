@@ -662,7 +662,7 @@ const TYPES = { '.json': 'application/json', '.html': 'text/html; charset=utf-8'
 function serve() {
   http.createServer(async (q, r) => {
     const url = new URL(q.url, 'http://x'), p = url.pathname;
-    if (![`127.0.0.1:${PORT}`, `localhost:${PORT}`].includes(q.headers.host)) { r.writeHead(403); return r.end('host not allowed'); }   // DNS rebinding
+    if (!PUBLIC && ![`127.0.0.1:${PORT}`, `localhost:${PORT}`].includes(q.headers.host)) { r.writeHead(403); return r.end('host not allowed'); }   // DNS rebinding: on a workstation only. A hosted Space is reached under its own name, and holds nothing local to rebind to.
       // cross-site requests: any other page in the browser could POST a "simple" request here (no preflight) and change
       // scene inputs or fire the agent on the key's budget. Browsers always send Origin on such requests; tools (curl) send none.
       // A hosted Space (BLENDERIZER_PUBLIC=1) is reached through its own https origin: there, a page from the same host is
