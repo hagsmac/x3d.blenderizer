@@ -24,6 +24,8 @@ for n in bridge.js behaviour-gltf.js x3d_web.js x3d_web_bg.wasm nodes.json; do c
 (cd "$EXT" && zip -qr "$OUT/space/x3d_blender_io.zip" . -x '*__pycache__*')
 mv "$OUT/README.md" "$OUT/README-project.md"
 cp "$OUT/space/README.md" "$OUT/README.md"
+# the project .gitignore would drop vendor/ (the Director expanders) from the Space repo: the Space gets its own
+printf '.DS_Store\n__pycache__/\nconfig.local.json\ncache/\n' > "$OUT/.gitignore"
 printf '*.wasm filter=lfs diff=lfs merge=lfs -text\n*.zip filter=lfs diff=lfs merge=lfs -text\n' > "$OUT/.gitattributes"
 # the leak sweep every public push gets
 if grep -rInE "nvapi-[A-Za-z0-9_-]{8,}|@gmail\.com|/Users/[a-z]|claude\.ai/(code|chat|share)|local_[0-9a-f]{8}-" "$OUT" --exclude-dir=space-libs; then echo "leak sweep: something above must not ship" >&2; exit 1; fi
