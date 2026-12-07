@@ -391,16 +391,22 @@ def _spz_proxy(name, fname, path=None, radius=4.0):
         dec = str(z["dec"]) if "dec" in z.files else "x3dnv.spz"   # caches written before the degree was kept: Niantic's samples, degree 3
     else:
         import sys
-        if _SPZ_CODEC not in sys.path:
+        if _os.path.isdir(_SPZ_CODEC) and _SPZ_CODEC not in sys.path:
             sys.path.insert(0, _SPZ_CODEC)
-        from x3dnv import spz
+        try:
+            from x3dnv import spz
+        except ImportError:   # a host without the x3d.nVidia SPZ checkout (the Space): the link's own reader does the job
+            spz = None
         with open(path or _os.path.join(SPZ_DIR, fname), "rb") as f:
             data = f.read()
         try:
+            if spz is None:
+                raise ValueError("no x3dnv")
             c, dec = spz.decode(data), "x3dnv.spz"
-        except ValueError:   # x3dnv reads version 2 only; Marble writes version 3 (a new rotation encoding)
-            from . import spzlite
-            c, dec = spzlite.decode(data), "spzlite (v3)"
+        except ValueError:   # x3dnv reads version 2 only; Marble writes version 3 (a new rotation encoding). spzlite reads both and agrees
+            from . import spzlite   # with x3dnv to 6e-8 on every field the proxy uses (checked on both Niantic samples, 2026-12-06)
+            c = spzlite.decode(data)
+            dec = "spzlite (v%d)" % int(getattr(c, "version", 0))
         n_all = int(c.n)
         D = int(c.degree) if hasattr(c, "degree") else int(round(c.sh.shape[1] ** 0.5)) - 1   # x3dnv: K = (degree + 1)^2 rows
         P = c.positions
