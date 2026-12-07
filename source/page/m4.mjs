@@ -88,7 +88,14 @@ export function init({ api, refresh, Referee, S, frames }) {
 
   // ---------- witness 8: the key tripwire ----------
   async function witness8() {
-    const t = await api({ op: 'tripwire' });
+    let t;
+    try { t = await api({ op: 'tripwire' }); } catch (e) {
+      if (!e.unavailable) throw e;
+      // a hosted copy has no checkout, git hooks or key file to inspect: say so, grade nothing
+      Referee.rows = Referee.rows.filter((x) => !/^8/.test(x.name));
+      Referee.add({ name: '8 · Key tripwire', pass: true, verdict: 'SKIP', detail: 'not available on this host: ' + e.message + '. Not counted. (The key here is a Space secret, read by the hub only; the page never receives it.)' });
+      return;
+    }
     Referee.rows = Referee.rows.filter((x) => !/^8/.test(x.name));
     const clean = t.trackedHits.length === 0, hooked = /tools\/hooks$/.test(t.hooksPath || '');
     Referee.add({ name: '8 · Key tripwire', pass: clean && hooked, verdict: clean && hooked ? 'AGREE' : 'FAR', detail: `git grep over tracked files: ${clean ? 'no' : t.trackedHits.length} key-shaped strings${clean ? '' : ' in ' + t.trackedHits.join(', ')}; hooks ${hooked ? 'installed (pre-commit, pre-push)' : 'NOT installed'}; key ${A.info && A.info.keyShown ? `held by the hub only (${A.info.keySource}), page sees ${A.info.keyShown}` : 'not configured'}` });
@@ -117,7 +124,7 @@ export function init({ api, refresh, Referee, S, frames }) {
     const mk = (src, label) => { const d = document.createElement('div'); if (src) { const i = new Image(); i.src = src; d.append(i); } else d.textContent = '—'; const c = document.createElement('span'); c.textContent = label; d.append(c); return d; };
     card.append(mk(r.png, r.error ? 'x3dom: ' + r.error : `x3dom ${r.version}`), mk(xi.frames[0], 'X_ITE'));
     const cap = document.createElement('figcaption'); cap.textContent = `${S.status.scene} · ${when}`; card.append(cap); strip.prepend(card); while (strip.children.length > 8) strip.lastChild.remove();
-    if (r.census) { A.census = r.census; await api({ op: 'x3dom-census', scene: S.status.scene, census: r.census, version: r.version }); drawCensus(); }
+    if (r.census) { A.census = r.census; try { await api({ op: 'x3dom-census', scene: S.status.scene, census: r.census, version: r.version }); } catch (e) { if (!e.unavailable) throw e; /* a hosted hub does not keep the cross-scene census file: this scene's census is still shown */ } drawCensus(); }
   }
   function drawCensus() {
     const c = A.census, box = $('census'); if (!c) return;

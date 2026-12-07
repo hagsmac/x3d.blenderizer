@@ -24,6 +24,7 @@ import { viewOnly, pngPixels, probePixels as probeOn, compare, grade, colourSwap
 
 const $ = (id) => document.getElementById(id);
 // the owner opens the page once as <url>/#owner=<token> (a Space secret): the token stays in this tab's sessionStorage, leaves the URL, and rides along with every command
+{ const b = document.getElementById('tour-run'); if (b) { b.disabled = true; b.textContent = 'starting…'; b.title = 'the page is still doing its first pass (export, four engines, witnesses)'; } }
 const OWNER = (() => { const m = location.hash.match(/owner=([^&]+)/); if (m) { sessionStorage.setItem('bzOwner', decodeURIComponent(m[1])); history.replaceState(null, '', location.pathname + location.search); } return sessionStorage.getItem('bzOwner'); })();
 const api = (req) => fetch('/api/cmd', { method: 'POST', body: JSON.stringify(OWNER ? { ...req, _owner: OWNER } : req) }).then((r) => r.json()).then((r) => { if (!r.ok) throw Object.assign(new Error(r.error), r.unavailable ? { unavailable: true } : {}); return r; });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -940,6 +941,7 @@ async function main() {
   $('plab-run').onclick = async () => { const b = S.census && S.census.behaviour; if (!b || !b.rocks) { $('xe-chart').textContent = 'the Physics lab runs on G6 (rigid bodies): pick it in the scene menu'; return; } Referee.physicsLaws(b, false); await Referee.mujoco(b, false); };
   S.m4 = M4.init({ api, refresh, Referee, S, frames });
   S.tour = TOUR.init({ api, refresh, Referee, S, drawGraph, $ });
+  { const b = $('tour-run'); if (b) { b.disabled = false; b.title = ''; b.textContent = 'run tour'; } }   // wired only now: before this a click did nothing
   window.BZ.ready = true;
   await S.m4.witness8();
 }

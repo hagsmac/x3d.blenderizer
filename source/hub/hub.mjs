@@ -450,7 +450,7 @@ async function usdOp(req) {
 // (cached by content; a document they carry is capped at 8 MB). The NVIDIA agent and muse only on the owner's opt-in
 // (they spend the owner's key). Never public: code reload, the tripwire, anything that writes client data to disk
 // (tour/replay saves, ledger reactions, the x3dom census) and the local Rust loader. Shots capped at 1024 px.
-// Rate: 60 commands a minute per client, 600 in all.
+// Rate: 240 commands a minute per client (a full tour sends about 50 a minute), 1500 in all.
 const PUBLIC_ALLOW = new Set(['x3d', 'params', 'graph', 'build', 'set', 'shot', 'play', 'library', 'lib-source', 'splatformats', 'tour-latest', 'rust',
   'conformance', 'preflight', 'packages', 'package-check', 'usd', 'usdstage', 'usdvalidate', 'usd-render', 'roundtrip', 'mujoco', 'scenelaws',
   'usdjoints', 'tensegrity', 'agent-info', 'muse-list']);
@@ -485,10 +485,10 @@ function publicGate(req, ip) {
   if (req.op === 'shot') { req.w = Math.min(1024, Math.max(16, req.w | 0 || 256)); req.h = Math.min(1024, Math.max(16, req.h | 0 || 256)); }
   const now = Date.now(), fresh = (q) => q.filter((t) => now - t < 60000);
   while (all.length && now - all[0] >= 60000) all.shift();
-  if (all.length >= 600) throw new Error('the public hub is busy: try again in a minute');
+  if (all.length >= 1500) throw new Error('the public hub is busy: try again in a minute');
   if (rate.size > 5000) for (const [k, q] of rate) { const f = fresh(q); if (f.length) rate.set(k, f); else rate.delete(k); }
   const q = fresh(rate.get(ip) || []);
-  if (q.length >= 60) throw new Error('too many requests: 60 a minute');
+  if (q.length >= 240) throw new Error('too many requests: 240 a minute');
   q.push(now); rate.set(ip, q); all.push(now);
 }
 // behind Hugging Face's proxy the client is the entry the proxy appended, the rightmost; a client can only add entries to its left
